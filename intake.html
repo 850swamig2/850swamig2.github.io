@@ -500,7 +500,25 @@
         </fieldset>
 
         <fieldset>
-          <legend>3. Main Concern</legend>
+          <legend>3. Course Interest &amp; Main Concern</legend>
+
+          <label for="courseSelection">SGI Course Selection (optional)</label>
+          <select id="courseSelection" name="courseSelection" aria-describedby="courseHint">
+            <option value="">Divination only / No course selected</option>
+            <option value="four-cowrie-shell">Four Cowrie Shell Divination</option>
+            <option value="obi-orisha">Obi Orisha Divination (Novice)</option>
+            <option value="obi-pele">Obi Pele</option>
+            <option value="16-cowrie">16 Cowrie / Merindilogun</option>
+            <option value="opele">Opele Divination</option>
+            <option value="ilekes">Ilekes</option>
+            <option value="warriors">Warriors</option>
+            <option value="iyawo-track">Iyawo Track</option>
+            <option value="global-priesthood">Global Priesthood</option>
+            <option value="other-course">Other SGI course / program</option>
+          </select>
+          <p id="courseHint" class="hint">Choose the program you are interested in.
+            Course interest is recorded with your intake. Divination is the first step;
+            this is not automatic enrollment or a tuition payment.</p>
 
           <label for="concernType">Primary Reason for Seeking Divination *</label>
           <select id="concernType" required>
@@ -702,6 +720,46 @@
     statusBox.innerHTML = "";
   }
 
+  // Course interests travel in the existing concern category so they remain
+  // available to D1, the confirmation page, and the existing email notification.
+  const courseSelect = document.getElementById("courseSelection");
+  const COURSE_SEPARATOR = " | SGI Course: ";
+  const courseOptions = Array.from(courseSelect.options);
+  const courseLabels = new Map(
+    courseOptions.filter(option => option.value).map(option => [option.value, option.textContent.trim()])
+  );
+
+  function encodeConcern(category, course) {
+    const normalizedCategory = clean(category);
+    const label = courseLabels.get(course);
+    return normalizedCategory && label
+      ? normalizedCategory + COURSE_SEPARATOR + label
+      : normalizedCategory;
+  }
+
+  function decodeConcern(stored) {
+    const raw = clean(stored);
+    for (const [course, label] of courseLabels) {
+      const suffix = COURSE_SEPARATOR + label;
+      if (raw.endsWith(suffix)) {
+        return { category: raw.slice(0, -suffix.length), course };
+      }
+    }
+    return { category: raw, course: "" };
+  }
+
+  // Only known course slugs can be preselected. In correction mode the
+  // previously saved selection always takes precedence over URL parameters.
+  if (!editMode) {
+    const requestedCourse = (params.get("course") || "").trim().toLowerCase();
+    if (courseLabels.has(requestedCourse)) {
+      for (const option of courseOptions) {
+        option.defaultSelected = option.value === requestedCourse;
+      }
+      courseSelect.value = requestedCourse;
+    }
+  }
+
   function collectPayload(turnstileToken = "") {
     return {
       fullName: clean(value("fullName")),
@@ -713,7 +771,7 @@
       tehutiBefore: clean(value("tehutiBefore")),
       initiationStatus: clean(value("initiationStatus")),
       house: value("house").trim(),
-      concernType: clean(value("concernType")),
+      concernType: encodeConcern(value("concernType"), value("courseSelection")),
       mainConcern: value("mainConcern").trim(),
       timing: value("timing").trim(),
       question1: value("question1").trim(),
@@ -739,7 +797,18 @@
     setValue("tehutiBefore", data.tehutiBefore);
     setValue("initiationStatus", data.initiationStatus);
     setValue("house", data.house);
-    setValue("concernType", data.concernType);
+    const savedConcern = decodeConcern(data.concernType);
+    const concernSelect = document.getElementById("concernType");
+    if (savedConcern.category && !Array.from(concernSelect.options).some(
+      option => option.value === savedConcern.category
+    )) {
+      const legacyOption = document.createElement("option");
+      legacyOption.value = savedConcern.category;
+      legacyOption.textContent = savedConcern.category;
+      concernSelect.append(legacyOption);
+    }
+    setValue("concernType", savedConcern.category);
+    setValue("courseSelection", savedConcern.course);
     setValue("mainConcern", data.mainConcern);
     setValue("timing", data.timing);
     setValue("question1", data.question1);
